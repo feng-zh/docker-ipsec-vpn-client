@@ -1,10 +1,10 @@
-#!/bin/sh
+#!/bin/bash
 
-VPN_VERBOSE=0
-_SHUTDOWN=0
+vpn_verbose=${VPN_VERBOSE:-0}
+shutdown=0
 
-if [ "${VERBOSE}" == "true" ]; then
-  VPN_VERBOSE=1
+if [[ $TRACE == 1 ]]; then
+  vpn_verbose=1
   set -x
 fi
 
@@ -28,30 +28,35 @@ if [ -z "${VPN_PASSWORD}" ]; then
   exit 1
 fi
 
+export VPN_KEY_EXCHANGE=${VPN_KEY_EXCHANGE:-'ikev1'}
+export VPN_IKE_ALGORITHMS=${VPN_IKE_ALGORITHMS:-'aes256-sha1-modp1024!'}
+export VPN_ESP_ALGORITHMS=${VPN_ESP_ALGORITHMS:-'aes256-sha1!'}
 DEFAULT_GW=$(ip route show 0.0.0.0/0 | awk '/default/ {print $3}')
 
+export LOCAL_PORT
 LOCAL_PORT=$(shuf -i 2048-65000 -n 1)
-
-SED_TEMPLATE="s/VPN_SERVER_IP/${VPN_SERVER_IP}/;s/VPN_IPSEC_PSK/${VPN_IPSEC_PSK}/;s/VPN_USER/${VPN_USER}/;s/VPN_PASSWORD/${VPN_PASSWORD}/;s/DEFAULT_GW/${DEFAULT_GW}/;s/LOCAL_PORT/${LOCAL_PORT}/"
 
 TEMPLATE_DIR=/opt/src
 
-sed "$SED_TEMPLATE" $TEMPLATE_DIR/ipsec.conf > /etc/ipsec.conf
-sed "$SED_TEMPLATE" $TEMPLATE_DIR/ipsec.secrets > /etc/ipsec.secrets
-sed "$SED_TEMPLATE" $TEMPLATE_DIR/xl2tpd.conf > /etc/xl2tpd/xl2tpd.conf
-sed "$SED_TEMPLATE" $TEMPLATE_DIR/options.l2tpd.client > /etc/ppp/options.l2tpd.client
+# shellcheck disable=SC2016 # we don't want to expand variables here, this is a pattern for envsubst
+envsubst_shell_format='$VPN_SERVER_IP,$VPN_IPSEC_PSK,$VPN_USER,$VPN_PASSWORD,$LOCAL_PORT,$VPN_KEY_EXCHANGE,$VPN_IKE_ALGORITHMS,$VPN_ESP_ALGORITHMS'
+
+envsubst "$envsubst_shell_format" < $TEMPLATE_DIR/ipsec.conf > /etc/ipsec.conf
+envsubst "$envsubst_shell_format" < $TEMPLATE_DIR/ipsec.secrets > /etc/ipsec.secrets
+envsubst "$envsubst_shell_format" < $TEMPLATE_DIR/xl2tpd.conf > /etc/xl2tpd/xl2tpd.conf
+envsubst "$envsubst_shell_format" < $TEMPLATE_DIR/options.l2tpd.client > /etc/ppp/options.l2tpd.client
 
 function tail_wait() {
   file=$1
   msg=$2
-  if [ ${VPN_VERBOSE} == 0 ]; then
+  if [ "${vpn_verbose}" == 0 ]; then
     exec 3>&2
     exec 2> /dev/null
   fi
-  touch $file
-  tail -f -n +0 $file 2>/dev/null | while read line; do
-    [[ ${_SHUTDOWN} == 1 ]] && exit 2
-    [[ ${VPN_VERBOSE} == 1 ]] && echo "$line"
+  touch "$file"
+  tail -f -n +0 "$file" 2>/dev/null | while read -r line; do
+    [[ ${shutdown} == 1 ]] && exit 2
+    [[ ${vpn_verbose} == 1 ]] && echo "$line"
     case "$line" in
       *"$msg"*)
         pkill -P $$ tail >& /dev/null
@@ -61,7 +66,7 @@ function tail_wait() {
       ;;
     esac
   done 
-  if [ ${VPN_VERBOSE} == 0 ]; then
+  if [ "${vpn_verbose}" == 0 ]; then
     exec 2>&3
     exec 3>&-
   fi
@@ -80,7 +85,7 @@ touch /var/run/xl2tpd/l2tp-control
 
 ipsec start
 sleep 1
-if [ ${VPN_VERBOSE} == 1 ]; then
+if [ "${vpn_verbose}" == 1 ]; then
   ipsec up myvpn | tee /var/log/vpn.log
 else
   ipsec up myvpn >& /var/log/vpn.log
@@ -88,40 +93,40 @@ fi
 tail_wait /var/log/vpn.log "established successfully"
 echo ipsec is started
 
-[[ ${VPN_VERBOSE} == 1 ]] && ipsec statusall
+[[ "${vpn_verbose}" == 1 ]] && ipsec statusall
 
 
 INSTALLED=0
 
 function install() {
-  [[ ${_SHUTDOWN} == 1 ]] && exit 2
+  [[ ${shutdown} == 1 ]] && exit 2
   echo "c myvpn" > /var/run/xl2tpd/l2tp-control
   echo VPN client is connecting...
   tail_wait /var/log/xl2tpd.log "start_pppd"
   while ! ip a show ppp0 | grep UP >& /dev/null; do
-    [[ ${_SHUTDOWN} == 1 ]] && exit 2
+    [[ ${shutdown} == 1 ]] && exit 2
     echo waiting for ppp0 ...
     sleep 1
   done
-  route add ${VPN_SERVER_IP} gw ${DEFAULT_GW}
+  route add "${VPN_SERVER_IP}" gw "${DEFAULT_GW}"
   route add default dev ppp0
-  echo Default route is changed from ${DEFAULT_GW} to ppp0
+  echo Default route is changed from "${DEFAULT_GW}" to ppp0
 
   INSTALLED=1
 }
 
 function uninstall() {
-  _SHUTDOWN=1
+  shutdown=1
   trap - 0 2 3 15
   if [ "${INSTALLED}" == 0 ]; then
     return
   fi
 
   route del default dev ppp0
-  route del ${VPN_SERVER_IP} gw ${DEFAULT_GW}
-  echo Default route is changed back from ppp0 to ${DEFAULT_GW}
+  route del "${VPN_SERVER_IP}" gw "${DEFAULT_GW}"
+  echo Default route is changed back from ppp0 to "${DEFAULT_GW}"
   echo "d myvpn" > /var/run/xl2tpd/l2tp-control
-  if [ ${VPN_VERBOSE} == 1 ]; then
+  if [ "${vpn_verbose}" == 1 ]; then
     ipsec down myvpn
   else
     ipsec down myvpn >& /dev/null

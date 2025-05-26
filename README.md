@@ -11,12 +11,16 @@ By using Docker `privileged` and `host` network, the container will update the d
 ### Environment variables
 
 This Docker image uses the following variables, and can be easily managed via `env` file:
-```
+```bash
 VPN_SERVER_IP=your_vpn_server_public_ip
 VPN_IPSEC_PSK=your_ipsec_pre_shared_key
 VPN_USER=your_vpn_username
-VPN_PASSWORD=your_vpn_password)
-VERBOSE=true|false
+VPN_PASSWORD=your_vpn_password
+# VPN_KEY_EXCHANGE=ikev1 # (default)
+# VPN_IKE_ALGORITHMS=aes256-sha1-modp1024! # (default)
+# VPN_ESP_ALGORITHMS=aes256-sha1! # (default)
+# VPN_VERBOSE=0 # (default)
+# TRACE=0 # (default)
 ```
 
 ### Start the IPSec VPN Client
@@ -27,7 +31,8 @@ Prepare env file `vpn.env` (recommended way) or use environment variables direct
 docker run --rm --name vpn-client --env-file=./vpn.env -d --privileged --net=host fengzhou/ipsec-vpn-client
 ```
 
-To see more debug information, please set `VERBOSE=true` in enviornment variable in env file.
+To see VPN logs, please set `VPN_VERBOSE=1` in environment variable in env file.<br>
+To enable script trace mode _and_ VPN logs, please set `TRACE=1` in environment variable in env file.
 
 ### Stop the IPSec VPN Client
 

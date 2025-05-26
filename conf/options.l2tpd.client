@@ -10,5 +10,5 @@ noipdefault
 defaultroute
 usepeerdns
 connect-delay 5000
-name VPN_USER
-password VPN_PASSWORD
+name $VPN_USER
+password $VPN_PASSWORD

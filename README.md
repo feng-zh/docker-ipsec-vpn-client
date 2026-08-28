@@ -1,3 +1,5 @@
+
+
 # Docker image for IPsec VPN Client
 
 ipsec-vpn-client is a VPN client that can help easy setup IPSec VPN client in Docker and *used* by the host by managing default IP route.
@@ -15,7 +17,7 @@ This Docker image uses the following variables, and can be easily managed via `e
 VPN_SERVER_IP=your_vpn_server_public_ip
 VPN_IPSEC_PSK=your_ipsec_pre_shared_key
 VPN_USER=your_vpn_username
-VPN_PASSWORD=your_vpn_password)
+VPN_PASSWORD=your_vpn_password
 VERBOSE=true|false
 ```
 
